@@ -1,0 +1,23 @@
+---
+- hosts: localhost
+  vars:
+    clickhouse_backup_version: "2.4.35"
+    clickhouse_backup_remote_storage: "s3"
+    clickhouse_backup_user: "default"
+    clickhouse_backup_password: "password"
+    clickhouse_backup_cluster: "test_cluster"
+    clickhouse_backup_tables: "default.test"
+    clickhouse_backup_port: 9000
+    clickhouse_backup_bucket_name: "backups"
+    clickhouse_backup_bucket_path: "clickhouse"
+    clickhouse_backup_aws_region: "us-east-1"
+    clickhouse_backup_aws_access_key: "test-key"
+    clickhouse_backup_aws_secret_key: "test-secret-key"
+    clickhouse_backup_compression_level: 1
+    clickhouse_backup_compression_format: "tar"
+    clickhouse_backup_concurrency: 1
+    clickhouse_backup_api_enable: true
+    clickhouse_backup_api_listener: "localhost:7171"
+
+  roles:
+    - { role: ../../clickhouse-backup }

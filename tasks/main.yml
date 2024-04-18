@@ -1,0 +1,75 @@
+---
+- name: Get clickhouse-backup archive
+  get_url:
+    url: 'https://github.com/Altinity/clickhouse-backup/releases/download/v{{ clickhouse_backup_version }}/clickhouse-backup-linux-amd64.tar.gz'
+    dest: '/tmp/clickhouse-backup.tar.gz'
+    mode: 0444
+
+- name: Unarchive clickhouse-backup
+  unarchive:
+    remote_src: yes
+    src: '/tmp/clickhouse-backup.tar.gz'
+    dest: '/usr/bin'
+    owner: 'root'
+    group: 'root'
+    extra_opts: [--strip-components=3]
+  ignore_errors: "{{ ansible_check_mode }}"
+
+- name: Delete clickhouse-backup archive
+  file:
+    path: '/tmp/clickhouse-backup.tar.gz'
+    state: absent
+
+- name: Create clickhouse-backup config dir
+  file:
+    path: '/etc/clickhouse-backup'
+    state: directory
+
+- name: Create clickhouse-backup config
+  template:
+    src: 'clickhouse-backup-config.yml.j2'
+    dest: '/etc/clickhouse-backup/config.yml'
+    owner: root
+    group: root
+    mode: 0644
+
+- name: Copy backup scripts
+  template:
+    src: "clickhouse-backup.sh.j2"
+    dest: '/usr/bin/clickhouse-backup.sh'
+    owner: root
+    group: root
+    mode: 0755
+
+- name: Add full backup cronjob
+  cron:
+    name: clickhouse-backup.sh full backup 
+    minute: '0'
+    hour: '0'
+    day: '1'
+    job: 'clickhouse-backup.sh full >> /var/log/clickhouse-backup.log 2>&1'
+
+- name: Add diff backup cronjob
+  cron:
+    name: clickhouse-backup.sh diff backup
+    minute: '0'
+    hour: '0'
+    day: '2-31'
+    job: 'clickhouse-backup.sh diff >> /var/log/clickhouse-backup.log 2>&1'
+
+- name: Copy logrotate conf for clickhouse-backup logs
+  copy:
+    src: logrotate.conf
+    dest: /etc/logrotate.d/clickhouse-backup
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Create systemd unit for clickhouse-backup server
+  template:
+    src: 'clickhouse-backup.unit.j2'
+    dest: '/etc/systemd/system/clickhouse-backup.service'
+    owner: root
+    group: root
+    mode: 0644
+  when: clickhouse_backup_api_enable

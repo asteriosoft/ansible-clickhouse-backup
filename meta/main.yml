@@ -1,0 +1,12 @@
+galaxy_info:
+  author: Asteriosoft DevOps Team
+  description: Clickhouse-backup deployment
+  company: Asteriosoft
+
+  license: MIT
+
+  min_ansible_version: 2.3
+
+  galaxy_tags: []
+
+dependencies: []

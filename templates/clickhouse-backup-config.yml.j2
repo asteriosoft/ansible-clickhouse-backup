@@ -1,0 +1,42 @@
+general:
+  remote_storage: {{ clickhouse_backup_remote_storage }}
+  backups_to_keep_local: 0
+  backups_to_keep_remote: 0
+  upload_by_part: true
+  download_by_part: true
+  download_concurrency: {{ clickhouse_backup_concurrency }}
+  upload_concurrency: {{ clickhouse_backup_concurrency }}
+  log_level: info
+clickhouse:
+  username: "{{ clickhouse_backup_user }}"
+  password: "{{ clickhouse_backup_password }}"
+  host: localhost
+  port: {{ clickhouse_backup_port }}
+  log_sql_queries: false
+  restore_schema_on_cluster: "{{ clickhouse_backup_cluster }}"
+  secure: {{ clickhouse_backup_secure_connect | lower }}
+  skip_verify: true
+{% if clickhouse_backup_remote_storage == "s3" %}
+s3:
+  bucket: "{{ clickhouse_backup_bucket_name }}"
+  path: "{{ clickhouse_backup_bucket_path }}"
+  region: "{{ clickhouse_backup_aws_region }}"
+  access_key: "{{ clickhouse_backup_aws_access_key }}"
+  secret_key: "{{ clickhouse_backup_aws_secret_key }}"
+  compression_level: {{ clickhouse_backup_compression_level }}
+  compression_format: "{{ clickhouse_backup_compression_format }}"
+  concurrency: 2
+{% endif %}
+{% if clickhouse_backup_remote_storage == "gcs" %}
+gcs:
+  bucket: "{{ clickhouse_backup_bucket_name }}"
+  path: "{{ clickhouse_backup_bucket_path }}"
+  credentials_file: "{{ clickhouse_backup_gcs_creds_file }}"
+  compression_level: {{ clickhouse_backup_compression_level }}
+  compression_format: "{{ clickhouse_backup_compression_format }}"
+{% endif %}
+{% if clickhouse_backup_api_enable %}
+api:
+  listen: "{{ clickhouse_backup_api_listener }}"
+  enable_metrics: true
+{% endif %}
