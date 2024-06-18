@@ -21,8 +21,10 @@ s3:
   bucket: "{{ clickhouse_backup_bucket_name }}"
   path: "{{ clickhouse_backup_bucket_path }}"
   region: "{{ clickhouse_backup_aws_region }}"
+{% if clickhouse_backup_aws_access_key or clickhouse_backup_aws_secret_key %}
   access_key: "{{ clickhouse_backup_aws_access_key }}"
   secret_key: "{{ clickhouse_backup_aws_secret_key }}"
+{% endif %}
   compression_level: {{ clickhouse_backup_compression_level }}
   compression_format: "{{ clickhouse_backup_compression_format }}"
   concurrency: 2

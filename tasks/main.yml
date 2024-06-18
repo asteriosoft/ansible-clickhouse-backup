@@ -35,27 +35,27 @@
 
 - name: Copy backup scripts
   template:
-    src: "clickhouse-backup.sh.j2"
-    dest: '/usr/bin/clickhouse-backup.sh'
+    src: "clickhouse-backup-flow.py"
+    dest: '/usr/bin/clickhouse-backup-flow.py'
     owner: root
     group: root
     mode: 0755
 
 - name: Add full backup cronjob
   cron:
-    name: clickhouse-backup.sh full backup 
+    name: clickhouse-backup-flow.py full backup 
     minute: '0'
     hour: '0'
     day: '1'
-    job: 'clickhouse-backup.sh full >> /var/log/clickhouse-backup.log 2>&1'
+    job: 'clickhouse-backup-flow.py --tables {{ clickhouse_backup_tables }} --period full {{ '--enable-split-backup' if clickhouse_backup_split_db else '' }} >> /var/log/clickhouse-backup.log 2>&1'
 
 - name: Add diff backup cronjob
   cron:
-    name: clickhouse-backup.sh diff backup
+    name: clickhouse-backup-flow.py diff backup
     minute: '0'
     hour: '0'
     day: '2-31'
-    job: 'clickhouse-backup.sh diff >> /var/log/clickhouse-backup.log 2>&1'
+    job: 'clickhouse-backup-flow.py --tables {{ clickhouse_backup_tables }} --period diff {{ '--enable-split-backup' if clickhouse_backup_split_db else '' }} >> /var/log/clickhouse-backup.log 2>&1'
 
 - name: Copy logrotate conf for clickhouse-backup logs
   copy:
