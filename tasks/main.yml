@@ -47,7 +47,7 @@
     minute: '0'
     hour: '0'
     day: '1'
-    job: 'clickhouse-backup-flow.py --tables {{ clickhouse_backup_tables }} --period full {{ '--enable-split-backup' if clickhouse_backup_split_db else '' }} >> /var/log/clickhouse-backup.log 2>&1'
+    job: 'clickhouse-backup-flow.py --tables {{ clickhouse_backup_tables }} --period full {{ "--enable-split-backup" if clickhouse_backup_split_db else "" }} >> /var/log/clickhouse-backup.log 2>&1'
 
 - name: Add diff backup cronjob
   cron:
@@ -55,7 +55,7 @@
     minute: '0'
     hour: '0'
     day: '2-31'
-    job: 'clickhouse-backup-flow.py --tables {{ clickhouse_backup_tables }} --period diff {{ '--enable-split-backup' if clickhouse_backup_split_db else '' }} >> /var/log/clickhouse-backup.log 2>&1'
+    job: 'clickhouse-backup-flow.py --tables {{ clickhouse_backup_tables }} --period diff {{ "--enable-split-backup" if clickhouse_backup_split_db else "" }} >> /var/log/clickhouse-backup.log 2>&1'
 
 - name: Copy logrotate conf for clickhouse-backup logs
   copy:
