@@ -4,7 +4,7 @@ clickhouse_backup_user: "default"
 clickhouse_backup_password: ""
 clickhouse_backup_cluster: ""
 clickhouse_backup_tables: "default.test"
-clickhouse_backup_split_db: false
+clickhouse_backup_split_enable: false
 clickhouse_backup_port: 9000
 clickhouse_backup_secure_connect: false
 clickhouse_backup_bucket_name: "backups"

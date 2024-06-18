@@ -70,10 +70,10 @@ def create_clickhouse_backup(tables,backup_name):
     if process.returncode == 0:
         logging.info(f"Successfully created backup '{backup_name}'")
     else:
+        logging.error(f"Backup '{backup_name}' creation failed with error: '{format(str(process.stdout.strip()))}'")
         cmd = f"clickhouse-backup clean && clickhouse-backup delete local {backup_name}"
         logging.debug(f"Running command: {cmd}")
         process = subprocess.run(cmd, shell=True)
-        logging.error(f"Backup '{backup_name}' creation failed with error: '{format(str(process.stdout.strip()))}'")
         send_to_telegram(telergamApiToken, telegramChatId, "clickhouse-backup: backup creation failed")
         sys.exit(1)
 
@@ -120,18 +120,21 @@ def remove_remote_diff_backups(bucket_dir):
         for item in process.stdout.splitlines():
             if "-diff" in item:
                 diff_backup_list_to_remove.append(item.split(None,1)[0])
-        logging.info(f"Successfully get list of diff backups from the bucket path '{bucket_dir}': '{diff_backup_list_to_remove}'")
-        for diff_backup_to_delete in diff_backup_list_to_remove:
-            cmd = f"clickhouse-backup delete remote {diff_backup_to_delete}"
-            logging.debug(f"Running command: {cmd}")
-            process = subprocess.run(cmd, shell=True, stdout=subprocess.PIPE, universal_newlines=True, env={"S3_PATH": f'{bucket_dir}'})
-            if process.returncode != 0:
-                logging.error(f"Failed to remove remote backup '{diff_backup_to_delete}' from the bucket path '{bucket_dir}' with error: '{format(str(process.stdout.strip()))}'")
-                send_to_telegram(telergamApiToken, telegramChatId, f"clickhouse-backup: failed to remove remote backup '{diff_backup_to_delete}' from path '{bucket_dir}' during cleaning remote backups")
-                sys.exit(1)
-            else:
-                logging.info(f"Successfully removed remote diff backup '{diff_backup_to_delete}' from the bucket path '{bucket_dir}'")
-        logging.info(f"Successfully removed all remote diff backups from the bucket path '{bucket_dir}'")
+        if not diff_backup_list_to_remove:
+            logging.info(f"There are no any 'diff' backups to remove in the bucket path '{bucket_dir}'")
+        else:
+            logging.info(f"Successfully get list of diff backups from the bucket path '{bucket_dir}': '{diff_backup_list_to_remove}'")
+            for diff_backup_to_delete in diff_backup_list_to_remove:
+                cmd = f"clickhouse-backup delete remote {diff_backup_to_delete}"
+                logging.debug(f"Running command: {cmd}")
+                process = subprocess.run(cmd, shell=True, stdout=subprocess.PIPE, universal_newlines=True, env={"S3_PATH": f'{bucket_dir}'})
+                if process.returncode != 0:
+                    logging.error(f"Failed to remove remote backup '{diff_backup_to_delete}' from the bucket path '{bucket_dir}' with error: '{format(str(process.stdout.strip()))}'")
+                    send_to_telegram(telergamApiToken, telegramChatId, f"clickhouse-backup: failed to remove remote backup '{diff_backup_to_delete}' from path '{bucket_dir}' during cleaning remote backups")
+                    sys.exit(1)
+                else:
+                    logging.info(f"Successfully removed remote diff backup '{diff_backup_to_delete}' from the bucket path '{bucket_dir}'")
+            logging.info(f"Successfully removed all remote diff backups from the bucket path '{bucket_dir}'")
 
 def main():
     args = parse_args()
