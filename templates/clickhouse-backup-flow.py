@@ -29,7 +29,7 @@ def parse_args():
                         help="optional argument to overwrite remote path from config or specify it explicity",
                         type=str, 
                         default=f"{bucketDir}")
-    parser.add_argument('--enable-split-backup',
+    parser.add_argument('--enable-split',
                         help="optional flag to split backups for each db",
                         action="store_true")
     parser.add_argument("-v", "--verbose", 
