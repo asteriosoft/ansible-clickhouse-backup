@@ -10,6 +10,7 @@ import requests
 import argparse
 import collections
 
+remoteStorage = "{{ clickhouse_backup_remote_storage }}"
 bucketDir = "{{ clickhouse_backup_bucket_path }}"
 telergamApiToken = "{{ clickhouse_backup_telegram_bot_token }}"
 telegramChatId = "{{ clickhouse_backup_telegram_chat_id }}"
@@ -29,7 +30,7 @@ def parse_args():
                         help="optional argument to overwrite remote path from config or specify it explicity",
                         type=str, 
                         default=f"{bucketDir}")
-    parser.add_argument('--enable-split',
+    parser.add_argument('--enable-split-by-db',
                         help="optional flag to split backups for each db",
                         action="store_true")
     parser.add_argument("-v", "--verbose", 
@@ -80,7 +81,7 @@ def create_clickhouse_backup(tables,backup_name):
 def upload_clickhouse_backup(bucket_dir,backup_name,backup_period):
     cmd = f'clickhouse-backup upload {"--diff-from "+get_previous_backup_name(bucket_dir) if backup_period == "diff" else ""} {backup_name}'
     logging.debug(f"Running command: {cmd}")
-    process = subprocess.run(cmd, shell=True, env={"S3_PATH": f'{bucket_dir}'})
+    process = subprocess.run(cmd, shell=True, env={f'{remoteStorage.upper()}_PATH': f'{bucket_dir}'})
     if process.returncode == 0:
         logging.info(f"Successfully upload backup '{backup_name}' to the bucket path '{bucket_dir}'")
         if backup_period == "full":
@@ -89,14 +90,14 @@ def upload_clickhouse_backup(bucket_dir,backup_name,backup_period):
     else:
         cmd = f"clickhouse-backup clean && clickhouse-backup clean_remote_broken"
         logging.debug(f"Running command: {cmd}")
-        process = subprocess.run(cmd, shell=True, env={"S3_PATH": f'{bucket_dir}'})
+        process = subprocess.run(cmd, shell=True, env={f'{remoteStorage.upper()}_PATH': f'{bucket_dir}'})
         send_to_telegram(telergamApiToken, telegramChatId, f"clickhouse-backup: failed upload '{backup_name}' to '{bucket_dir}'")
         sys.exit(1)
 
 def get_previous_backup_name(bucket_dir):
     cmd = f"clickhouse-backup list remote last"
     logging.debug(f"Running command: {cmd}")
-    process = subprocess.run(cmd, shell=True, stdout=subprocess.PIPE, universal_newlines=True, env={"S3_PATH": f'{bucket_dir}'})
+    process = subprocess.run(cmd, shell=True, stdout=subprocess.PIPE, universal_newlines=True, env={f'{remoteStorage.upper()}_PATH': f'{bucket_dir}'})
     if process.returncode != 0:
         logging.error(f"Failed to get previous backup name from the bucket path '{bucket_dir}' with error: '{format(str(process.stdout.strip()))}'")
         send_to_telegram(telergamApiToken, telegramChatId, f"clickhouse-backup: failed to get previous backup name from path '{bucket_dir}' during creating diff backup")
@@ -106,10 +107,39 @@ def get_previous_backup_name(bucket_dir):
         logging.info(f"Successfully get previous backup name '{previous_backup_name}' from the bucket path '{bucket_dir}'")
     return previous_backup_name
 
+def remove_local_backups(local_backup_white_list):
+    cmd = f"clickhouse-backup list local"
+    logging.debug(f"Running command: {cmd}")
+    process = subprocess.run(cmd, shell=True, stdout=subprocess.PIPE, universal_newlines=True)
+    if process.returncode != 0:
+        logging.error(f"Failed to get local backup list with error: '{format(str(process.stdout.strip()))}'")
+        send_to_telegram(telergamApiToken, telegramChatId, f"clickhouse-backup: failed to get local backup list during cleaning local backups")
+        sys.exit(1)
+    else:
+        local_backup_list_to_remove = []
+        for item in process.stdout.splitlines():
+            if item not in local_backup_white_list:
+                local_backup_list_to_remove.append(item.split(None,1)[0])
+        if not local_backup_list_to_remove:
+            logging.info(f"There are no any local backups to remove")
+        else:
+            logging.info(f"Successfully get list of local backups to remove: '{local_backup_list_to_remove}'")
+            for local_backup_to_remove in local_backup_list_to_remove:
+                cmd = f"clickhouse-backup delete remote {local_backup_to_remove}"
+                logging.debug(f"Running command: {cmd}")
+                process = subprocess.run(cmd, shell=True, stdout=subprocess.PIPE, universal_newlines=True)
+                if process.returncode != 0:
+                    logging.error(f"Failed to remove local backup '{local_backup_to_remove}' with error: '{format(str(process.stdout.strip()))}'")
+                    send_to_telegram(telergamApiToken, telegramChatId, f"clickhouse-backup: failed to remove local backup '{local_backup_to_remove}' during cleaning local backups")
+                    sys.exit(1)
+                else:
+                    logging.info(f"Successfully remove local backup '{local_backup_to_remove}'")
+            logging.info(f"Successfully removed all local backups")
+
 def remove_remote_diff_backups(bucket_dir):
     cmd = f"clickhouse-backup list remote"
     logging.debug(f"Running command: {cmd}")
-    process = subprocess.run(cmd, shell=True, stdout=subprocess.PIPE, universal_newlines=True, env={"S3_PATH": f'{bucket_dir}'})
+    process = subprocess.run(cmd, shell=True, stdout=subprocess.PIPE, universal_newlines=True, env={f'{remoteStorage.upper()}_PATH': f'{bucket_dir}'})
     if process.returncode != 0:
         logging.error(f"Failed to get backup list from the bucket path '{bucket_dir}' with error: '{format(str(process.stdout.strip()))}'")
         send_to_telegram(telergamApiToken, telegramChatId, f"clickhouse-backup: failed to get remote diff backup list from path '{bucket_dir}' during cleaning remote backups")
@@ -124,34 +154,41 @@ def remove_remote_diff_backups(bucket_dir):
             logging.info(f"There are no any 'diff' backups to remove in the bucket path '{bucket_dir}'")
         else:
             logging.info(f"Successfully get list of diff backups from the bucket path '{bucket_dir}': '{diff_backup_list_to_remove}'")
-            for diff_backup_to_delete in diff_backup_list_to_remove:
-                cmd = f"clickhouse-backup delete remote {diff_backup_to_delete}"
+            for diff_backup_to_remove in diff_backup_list_to_remove:
+                cmd = f"clickhouse-backup delete remote {diff_backup_to_remove}"
                 logging.debug(f"Running command: {cmd}")
-                process = subprocess.run(cmd, shell=True, stdout=subprocess.PIPE, universal_newlines=True, env={"S3_PATH": f'{bucket_dir}'})
+                process = subprocess.run(cmd, shell=True, stdout=subprocess.PIPE, universal_newlines=True, env={f'{remoteStorage.upper()}_PATH': f'{bucket_dir}'})
                 if process.returncode != 0:
-                    logging.error(f"Failed to remove remote backup '{diff_backup_to_delete}' from the bucket path '{bucket_dir}' with error: '{format(str(process.stdout.strip()))}'")
-                    send_to_telegram(telergamApiToken, telegramChatId, f"clickhouse-backup: failed to remove remote backup '{diff_backup_to_delete}' from path '{bucket_dir}' during cleaning remote backups")
+                    logging.error(f"Failed to remove remote backup '{diff_backup_to_remove}' from the bucket path '{bucket_dir}' with error: '{format(str(process.stdout.strip()))}'")
+                    send_to_telegram(telergamApiToken, telegramChatId, f"clickhouse-backup: failed to remove remote backup '{diff_backup_to_remove}' from path '{bucket_dir}' during cleaning remote backups")
                     sys.exit(1)
                 else:
-                    logging.info(f"Successfully removed remote diff backup '{diff_backup_to_delete}' from the bucket path '{bucket_dir}'")
+                    logging.info(f"Successfully removed remote diff backup '{diff_backup_to_remove}' from the bucket path '{bucket_dir}'")
             logging.info(f"Successfully removed all remote diff backups from the bucket path '{bucket_dir}'")
 
 def main():
     args = parse_args()
     logging.basicConfig(format="%(asctime)s:%(levelname)s:%(message)s", level=logging.DEBUG if args.verbose else logging.INFO)
     check_clickhouse_backup()
-    if args.enable_split_backup:
+    local_backup_white_list = list()
+    if args.enable_split_by_db:
         for db,tables in split_tables(args.tables).items():
             backup_list = list()
             for table in tables:
                 backup_list.append(db+"."+table)
             backup_name = f"{db}-{time.strftime('%Y%m%d.%H%M')}-{args.period}"
+            if args.period == "full":
+                local_backup_white_list.append(backup_name) 
             create_clickhouse_backup(",".join(backup_list),backup_name)
             upload_clickhouse_backup(args.remote_path+"/"+db,backup_name,args.period)
     else:
         backup_name = f"{time.strftime('%Y%m%d.%H%M')}-{args.period}"
+        if args.period == "full":
+                local_backup_white_list.append(backup_name) 
         create_clickhouse_backup(args.tables,backup_name)
         upload_clickhouse_backup(args.remote_path,backup_name,args.period)
+    if args.period == "full":
+        remove_local_backups(local_backup_white_list)
 
 if __name__ == "__main__":
     main()
