@@ -79,7 +79,7 @@ def create_clickhouse_backup(tables,backup_name):
         sys.exit(1)
 
 def upload_clickhouse_backup(bucket_dir,backup_name,backup_period):
-    cmd = f'clickhouse-backup upload {"--diff-from "+get_previous_backup_name(bucket_dir) if backup_period == "diff" else ""} {backup_name}'
+    cmd = f'clickhouse-backup upload {"--diff-from-remote "+get_previous_backup_name(bucket_dir) if backup_period == "diff" else ""} {backup_name}'
     logging.debug(f"Running command: {cmd}")
     process = subprocess.run(cmd, shell=True, env={f'{remoteStorage.upper()}_PATH': f'{bucket_dir}'})
     if process.returncode == 0:
@@ -108,6 +108,7 @@ def get_previous_backup_name(bucket_dir):
     return previous_backup_name
 
 def remove_local_backups(local_backup_white_list):
+    logging.debug(f"Local backup white list to exclude from remove operation: {local_backup_white_list}")
     cmd = f"clickhouse-backup list local"
     logging.debug(f"Running command: {cmd}")
     process = subprocess.run(cmd, shell=True, stdout=subprocess.PIPE, universal_newlines=True)
@@ -118,14 +119,14 @@ def remove_local_backups(local_backup_white_list):
     else:
         local_backup_list_to_remove = []
         for item in process.stdout.splitlines():
-            if item not in local_backup_white_list:
+            if item.split(None,1)[0] not in local_backup_white_list:
                 local_backup_list_to_remove.append(item.split(None,1)[0])
         if not local_backup_list_to_remove:
             logging.info(f"There are no any local backups to remove")
         else:
             logging.info(f"Successfully get list of local backups to remove: '{local_backup_list_to_remove}'")
             for local_backup_to_remove in local_backup_list_to_remove:
-                cmd = f"clickhouse-backup delete remote {local_backup_to_remove}"
+                cmd = f"clickhouse-backup delete local {local_backup_to_remove}"
                 logging.debug(f"Running command: {cmd}")
                 process = subprocess.run(cmd, shell=True, stdout=subprocess.PIPE, universal_newlines=True)
                 if process.returncode != 0:
