@@ -21,7 +21,7 @@ Example Playbook
     clickhouse_backup_user: "default"
     clickhouse_backup_password: ""
     clickhouse_backup_tables: "default.test"
-    clickhouse_backup_split_enable: false
+    clickhouse_backup_split_by_db: false
     clickhouse_backup_port: 9000
     clickhouse_backup_bucket_name: "backups"
     clickhouse_backup_bucket_path: "clickhouse"
