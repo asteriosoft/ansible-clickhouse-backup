@@ -33,6 +33,9 @@ def parse_args():
     parser.add_argument('--enable-split-by-db',
                         help="optional flag to split backups for each db",
                         action="store_true")
+    parser.add_argument('--remote-only',
+                        help="optional argument to use only remote storage",
+                        action="store_true")
     parser.add_argument("-v", "--verbose", 
                         help="increase output verbosity",
                         action="store_true")
@@ -75,6 +78,23 @@ def create_clickhouse_backup(tables,backup_name):
         cmd = f"clickhouse-backup clean && clickhouse-backup delete local {backup_name}"
         logging.debug(f"Running command: {cmd}")
         process = subprocess.run(cmd, shell=True)
+        send_to_telegram(telergamApiToken, telegramChatId, "clickhouse-backup: backup creation failed")
+        sys.exit(1)
+
+def create_remote_clickhouse_backup(tables,backup_name,bucket_dir,backup_period):
+    cmd = f'clickhouse-backup create_remote --delete-source --tables {tables} {"--diff-from-remote "+get_previous_backup_name(bucket_dir) if backup_period == "diff" else ""} {backup_name}'
+    logging.debug(f"Running command: {cmd}")
+    process = subprocess.run(cmd, shell=True, env={f'{remoteStorage.upper()}_PATH': f'{bucket_dir}'}, stdout=subprocess.PIPE, universal_newlines=True)
+    if process.returncode == 0:
+        logging.info(f"Successfully create and upload backup '{backup_name}' to the bucket path '{bucket_dir}'")
+        if backup_period == "full":
+            logging.debug(f"Removing 'diff' period backups from remote path '{bucket_dir}'")
+            remove_remote_diff_backups(bucket_dir)
+    else:
+        logging.error(f"Backup '{backup_name}' creation failed with error: '{format(str(process.stdout.strip()))}'")
+        cmd = f"clickhouse-backup clean && clickhouse-backup clean_remote_broken"
+        logging.debug(f"Running command: {cmd}")
+        process = subprocess.run(cmd, shell=True, env={f'{remoteStorage.upper()}_PATH': f'{bucket_dir}'})
         send_to_telegram(telergamApiToken, telegramChatId, "clickhouse-backup: backup creation failed")
         sys.exit(1)
 
@@ -179,16 +199,22 @@ def main():
                 backup_list.append(db+"."+table)
             backup_name = f"{db}-{time.strftime('%Y%m%d.%H%M')}-{args.period}"
             if args.period == "full":
-                local_backup_white_list.append(backup_name) 
-            create_clickhouse_backup(",".join(backup_list),backup_name)
-            upload_clickhouse_backup(args.remote_path+"/"+db,backup_name,args.period)
+                local_backup_white_list.append(backup_name)
+            if args.remote_only:
+                create_remote_clickhouse_backup(",".join(backup_list),backup_name,args.remote_path+"/"+db,args.period)
+            else:
+                create_clickhouse_backup(",".join(backup_list),backup_name)
+                upload_clickhouse_backup(args.remote_path+"/"+db,backup_name,args.period)
     else:
         backup_name = f"{time.strftime('%Y%m%d.%H%M')}-{args.period}"
         if args.period == "full":
-                local_backup_white_list.append(backup_name) 
-        create_clickhouse_backup(args.tables,backup_name)
-        upload_clickhouse_backup(args.remote_path,backup_name,args.period)
-    if args.period == "full":
+            local_backup_white_list.append(backup_name) 
+        if args.remote_only:
+            create_remote_clickhouse_backup(args.tables,backup_name,args.remote_path,args.period)
+        else: 
+            create_clickhouse_backup(args.tables,backup_name)
+            upload_clickhouse_backup(args.remote_path,backup_name,args.period)
+    if args.period == "full" and not args.remote_only:
         remove_local_backups(local_backup_white_list)
 
 if __name__ == "__main__":
