@@ -1,7 +1,7 @@
 ---
 - name: Get clickhouse-backup archive
   get_url:
-    url: 'https://github.com/Altinity/clickhouse-backup/releases/download/v{{ clickhouse_backup_version }}/clickhouse-backup-linux-amd64.tar.gz'
+    url: 'https://github.com/Altinity/clickhouse-backup/releases/download/v{{ clickhouse_backup_version }}/clickhouse-backup-linux-{{ clickhouse_backup_arch }}.tar.gz'
     dest: '/tmp/clickhouse-backup.tar.gz'
     mode: 0444
 

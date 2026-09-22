@@ -1,4 +1,6 @@
 clickhouse_backup_version: "2.4.35"
+# amd64 or arm64, detected from gathered facts by default
+clickhouse_backup_arch: "{{ 'arm64' if ansible_architecture in ['aarch64', 'arm64'] else 'amd64' }}"
 clickhouse_backup_remote_storage: "none"
 clickhouse_backup_user: "default"
 clickhouse_backup_password: ""
