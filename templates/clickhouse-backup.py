@@ -122,8 +122,15 @@ def get_previous_backup_name(bucket_dir):
         logging.error(f"Failed to get previous backup name from the bucket path '{bucket_dir}' with error: '{format(str(process.stdout.strip()))}'")
         send_to_telegram(telergamApiToken, telegramChatId, f"clickhouse-backup: failed to get previous backup name from path '{bucket_dir}' during creating diff backup")
         sys.exit(1)
+    # 'list remote last' prints the whole row in newer versions
+    # ("<name>   <date> <time>   remote   <sizes>   <compression>"), the name only in older ones
+    fields = process.stdout.split()
+    if not fields:
+        logging.error(f"No remote backup to diff from in the bucket path '{bucket_dir}'")
+        send_to_telegram(telergamApiToken, telegramChatId, f"clickhouse-backup: no remote backup to diff from in path '{bucket_dir}' during creating diff backup")
+        sys.exit(1)
     else:
-        previous_backup_name = format(str(process.stdout.strip()))
+        previous_backup_name = fields[0]
         logging.info(f"Successfully get previous backup name '{previous_backup_name}' from the bucket path '{bucket_dir}'")
     return previous_backup_name
 
